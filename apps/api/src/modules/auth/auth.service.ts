@@ -1,11 +1,12 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcrypt';
+import { env } from '../../config/env';
 import { User, type UserDocument } from '../../models/User';
 import { AppError } from '../../errors/AppError';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from './auth.tokens';
 import type { LoginInput, RegisterInput } from '@pulsechat/shared';
 
-const BCRYPT_COST_FACTOR = 12;
+const BCRYPT_COST_FACTOR = env.NODE_ENV === 'test' ? 4 : 12;
 
 function hashableTokenDigest(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');

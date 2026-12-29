@@ -4,7 +4,7 @@ import type { Channel, PresenceChannel } from 'pusher-js';
 import { subscribe, unsubscribe } from '../../lib/pusher';
 import { useSession } from '../auth/useSession';
 import type { Message } from '../../api/messages';
-import { prependMessage } from '../messages/messageCache';
+import { prependMessage, replaceMessage } from '../messages/messageCache';
 
 const TYPING_IDLE_MS = 3000;
 
@@ -55,6 +55,10 @@ export function useRoomChannel(roomId: string | undefined) {
       queryClient.invalidateQueries({ queryKey: ['rooms'] });
     };
 
+    const handleChangedMessage = (message: Message) => {
+      replaceMessage(queryClient, roomId, message);
+    };
+
     const handleTypingStart = (payload: TypingUser) => {
       if (payload.userId === currentUser?._id) {
         return;
@@ -96,6 +100,8 @@ export function useRoomChannel(roomId: string | undefined) {
     };
 
     messageChannel.bind('message:new', handleNewMessage);
+    messageChannel.bind('message:updated', handleChangedMessage);
+    messageChannel.bind('message:deleted', handleChangedMessage);
     messageChannel.bind('client-typing:start', handleTypingStart);
     messageChannel.bind('client-typing:stop', handleTypingStop);
     presenceChannel.bind('pusher:subscription_succeeded', handleSubscriptionSucceeded);
@@ -104,6 +110,8 @@ export function useRoomChannel(roomId: string | undefined) {
 
     return () => {
       messageChannel.unbind('message:new', handleNewMessage);
+      messageChannel.unbind('message:updated', handleChangedMessage);
+      messageChannel.unbind('message:deleted', handleChangedMessage);
       messageChannel.unbind('client-typing:start', handleTypingStart);
       messageChannel.unbind('client-typing:stop', handleTypingStop);
       presenceChannel.unbind('pusher:subscription_succeeded', handleSubscriptionSucceeded);

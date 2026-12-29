@@ -18,3 +18,9 @@ export const searchMessagesQuerySchema = z.object({
 });
 
 export type SearchMessagesQuery = z.infer<typeof searchMessagesQuerySchema>;
+
+export const editMessageSchema = z.object({
+  content: z.string().trim().min(1, 'Message content is required').max(10000),
+});
+
+export type EditMessageInput = z.infer<typeof editMessageSchema>;

@@ -143,7 +143,9 @@ describe('GET /api/rooms', () => {
     expect(bobRoom.unreadCount).toBe(2);
 
     const aliceRes = await request(app).get('/api/rooms').set(authed(alice.accessToken));
-    const aliceRoom = aliceRes.body.rooms.find((r: { _id: string }) => r._id === room.body.room._id);
+    const aliceRoom = aliceRes.body.rooms.find(
+      (r: { _id: string }) => r._id === room.body.room._id,
+    );
     expect(aliceRoom.unreadCount).toBe(0);
   });
 
@@ -161,9 +163,7 @@ describe('GET /api/rooms', () => {
       .set(authed(alice.accessToken))
       .send({ content: 'hey bob' });
 
-    await request(app)
-      .post(`/api/rooms/${room.body.room._id}/read`)
-      .set(authed(bob.accessToken));
+    await request(app).post(`/api/rooms/${room.body.room._id}/read`).set(authed(bob.accessToken));
 
     const res = await request(app).get('/api/rooms').set(authed(bob.accessToken));
     const bobRoom = res.body.rooms.find((r: { _id: string }) => r._id === room.body.room._id);
@@ -427,8 +427,12 @@ describe('POST /api/rooms/:id/read', () => {
       .get(`/api/rooms/${room.body.room._id}/messages`)
       .set(authed(alice.accessToken));
 
-    const aliceMessage = messagesRes.body.messages.find((m: { content: string }) => m.content === 'hey bob');
-    const bobMessage = messagesRes.body.messages.find((m: { content: string }) => m.content === 'hey alice');
+    const aliceMessage = messagesRes.body.messages.find(
+      (m: { content: string }) => m.content === 'hey bob',
+    );
+    const bobMessage = messagesRes.body.messages.find(
+      (m: { content: string }) => m.content === 'hey alice',
+    );
 
     expect(aliceMessage.readBy).toContain(bob.userId);
     expect(bobMessage.readBy).not.toContain(bob.userId);
@@ -495,7 +499,9 @@ describe('GET /api/rooms/:id/messages/search', () => {
       .send({ content: 'price is $5 (on sale)' });
 
     const res = await request(app)
-      .get(`/api/rooms/${room.body.room._id}/messages/search?q=${encodeURIComponent('$5 (on sale)')}`)
+      .get(
+        `/api/rooms/${room.body.room._id}/messages/search?q=${encodeURIComponent('$5 (on sale)')}`,
+      )
       .set(authed(alice.accessToken));
 
     expect(res.status).toBe(200);
@@ -533,5 +539,339 @@ describe('GET /api/rooms/:id/messages/search', () => {
       .set(authed(alice.accessToken));
 
     expect(res.status).toBe(400);
+  });
+});
+
+describe('PATCH /api/rooms/:id/messages/:messageId', () => {
+  it('edits the senders own message, stamps editedAt and re-resolves mentions', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'dm', memberIds: [bob.userId] });
+
+    const sent = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'typo here' });
+
+    const res = await request(app)
+      .patch(`/api/rooms/${room.body.room._id}/messages/${sent.body.message._id}`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'fixed it @bob' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.message.content).toBe('fixed it @bob');
+    expect(res.body.message.editedAt).toBeTruthy();
+    expect(res.body.message.mentions).toEqual([bob.userId]);
+    expect(pusher.trigger).toHaveBeenCalledWith(
+      `private-room-${room.body.room._id}`,
+      'message:updated',
+      expect.objectContaining({ content: 'fixed it @bob' }),
+    );
+  });
+
+  it('rejects editing a message from another member', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'dm', memberIds: [bob.userId] });
+
+    const sent = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'mine' });
+
+    const res = await request(app)
+      .patch(`/api/rooms/${room.body.room._id}/messages/${sent.body.message._id}`)
+      .set(authed(bob.accessToken))
+      .send({ content: 'not yours' });
+
+    expect(res.status).toBe(403);
+  });
+
+  it('rejects editing a deleted message', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'dm', memberIds: [bob.userId] });
+
+    const sent = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'oops' });
+
+    await request(app)
+      .delete(`/api/rooms/${room.body.room._id}/messages/${sent.body.message._id}`)
+      .set(authed(alice.accessToken));
+
+    const res = await request(app)
+      .patch(`/api/rooms/${room.body.room._id}/messages/${sent.body.message._id}`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'back from the dead' });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects an empty edit', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'dm', memberIds: [bob.userId] });
+
+    const sent = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'keep me' });
+
+    const res = await request(app)
+      .patch(`/api/rooms/${room.body.room._id}/messages/${sent.body.message._id}`)
+      .set(authed(alice.accessToken))
+      .send({ content: '   ' });
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('DELETE /api/rooms/:id/messages/:messageId', () => {
+  it('soft deletes the message and keeps it listed as a tombstone', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'dm', memberIds: [bob.userId] });
+
+    const sent = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'secret @bob' });
+
+    const res = await request(app)
+      .delete(`/api/rooms/${room.body.room._id}/messages/${sent.body.message._id}`)
+      .set(authed(alice.accessToken));
+
+    expect(res.status).toBe(200);
+    expect(res.body.message.deletedAt).toBeTruthy();
+    expect(res.body.message.content).toBe('');
+    expect(res.body.message.mentions).toEqual([]);
+    expect(pusher.trigger).toHaveBeenCalledWith(
+      `private-room-${room.body.room._id}`,
+      'message:deleted',
+      expect.objectContaining({ content: '', deletedAt: expect.any(Date) }),
+    );
+
+    const listed = await request(app)
+      .get(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(bob.accessToken));
+
+    expect(listed.body.messages).toHaveLength(1);
+    expect(listed.body.messages[0].deletedAt).toBeTruthy();
+  });
+
+  it('keeps deleted messages out of search results', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'dm', memberIds: [bob.userId] });
+
+    const sent = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'findable needle' });
+
+    await request(app)
+      .delete(`/api/rooms/${room.body.room._id}/messages/${sent.body.message._id}`)
+      .set(authed(alice.accessToken));
+
+    const res = await request(app)
+      .get(`/api/rooms/${room.body.room._id}/messages/search?q=needle`)
+      .set(authed(alice.accessToken));
+
+    expect(res.status).toBe(200);
+    expect(res.body.messages).toHaveLength(0);
+  });
+
+  it('rejects deleting a message from another member', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'dm', memberIds: [bob.userId] });
+
+    const sent = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'mine' });
+
+    const res = await request(app)
+      .delete(`/api/rooms/${room.body.room._id}/messages/${sent.body.message._id}`)
+      .set(authed(bob.accessToken));
+
+    expect(res.status).toBe(403);
+  });
+
+  it('returns 404 for a message that does not exist in the room', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'dm', memberIds: [bob.userId] });
+
+    const res = await request(app)
+      .delete(`/api/rooms/${room.body.room._id}/messages/${bob.userId}`)
+      .set(authed(alice.accessToken));
+
+    expect(res.status).toBe(404);
+  });
+});
+
+describe('GET /api/rooms/:id/messages sender', () => {
+  it('includes the populated sender, even after that member leaves the group', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+    const carol = await registerAndLogin(app, 'carol');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'group', name: 'Trio', memberIds: [bob.userId, carol.userId] });
+
+    await request(app)
+      .post(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(bob.accessToken))
+      .send({ content: 'hi all' });
+
+    await request(app).post(`/api/rooms/${room.body.room._id}/leave`).set(authed(bob.accessToken));
+
+    const res = await request(app)
+      .get(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(alice.accessToken));
+
+    expect(res.status).toBe(200);
+    expect(res.body.messages[0].sender).toMatchObject({ _id: bob.userId, username: 'bob' });
+    expect(res.body.messages[0].senderId).toBe(bob.userId);
+  });
+});
+
+describe('POST /api/rooms/:id/leave', () => {
+  it('removes the member from the group and hides it from their room list', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+    const carol = await registerAndLogin(app, 'carol');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'group', name: 'Trio', memberIds: [bob.userId, carol.userId] });
+
+    const res = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/leave`)
+      .set(authed(bob.accessToken));
+
+    expect(res.status).toBe(204);
+    expect(pusher.trigger).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        `private-user-${alice.userId}`,
+        `private-user-${bob.userId}`,
+        `private-user-${carol.userId}`,
+      ]),
+      'room:updated',
+      { roomId: room.body.room._id },
+    );
+
+    const bobRooms = await request(app).get('/api/rooms').set(authed(bob.accessToken));
+    expect(bobRooms.body.rooms).toHaveLength(0);
+
+    const aliceRooms = await request(app).get('/api/rooms').set(authed(alice.accessToken));
+    expect(aliceRooms.body.rooms).toHaveLength(1);
+    expect(aliceRooms.body.rooms[0].memberIds).toHaveLength(2);
+
+    const bobMessages = await request(app)
+      .get(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(bob.accessToken));
+    expect(bobMessages.status).toBe(403);
+  });
+
+  it('deletes the room and its messages when the last member leaves', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'group', name: 'Duo', memberIds: [bob.userId] });
+
+    await request(app)
+      .post(`/api/rooms/${room.body.room._id}/messages`)
+      .set(authed(alice.accessToken))
+      .send({ content: 'anyone here?' });
+
+    await request(app).post(`/api/rooms/${room.body.room._id}/leave`).set(authed(bob.accessToken));
+    const last = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/leave`)
+      .set(authed(alice.accessToken));
+
+    expect(last.status).toBe(204);
+
+    const aliceRooms = await request(app).get('/api/rooms').set(authed(alice.accessToken));
+    expect(aliceRooms.body.rooms).toHaveLength(0);
+
+    const roomRes = await request(app)
+      .get(`/api/rooms/${room.body.room._id}`)
+      .set(authed(alice.accessToken));
+    expect(roomRes.status).toBe(404);
+  });
+
+  it('rejects leaving a DM', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'dm', memberIds: [bob.userId] });
+
+    const res = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/leave`)
+      .set(authed(alice.accessToken));
+
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a non-member', async () => {
+    const alice = await registerAndLogin(app, 'alice');
+    const bob = await registerAndLogin(app, 'bob');
+    const carol = await registerAndLogin(app, 'carol');
+
+    const room = await request(app)
+      .post('/api/rooms')
+      .set(authed(alice.accessToken))
+      .send({ type: 'group', name: 'Duo', memberIds: [bob.userId] });
+
+    const res = await request(app)
+      .post(`/api/rooms/${room.body.room._id}/leave`)
+      .set(authed(carol.accessToken));
+
+    expect(res.status).toBe(403);
   });
 });

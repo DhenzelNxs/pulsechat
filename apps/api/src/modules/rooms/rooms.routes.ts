@@ -5,6 +5,7 @@ import * as roomsController from './rooms.controller';
 import * as messagesController from '../messages/messages.controller';
 import { createRoomSchema } from './rooms.validation';
 import {
+  editMessageSchema,
   listMessagesQuerySchema,
   searchMessagesQuerySchema,
   sendMessageSchema,
@@ -18,6 +19,7 @@ roomsRouter.post('/', validateBody(createRoomSchema), roomsController.create);
 roomsRouter.get('/', roomsController.list);
 roomsRouter.get('/:id', roomsController.getById);
 roomsRouter.post('/:id/read', roomsController.markRead);
+roomsRouter.post('/:id/leave', roomsController.leave);
 roomsRouter.get('/:id/messages', validateQuery(listMessagesQuerySchema), messagesController.list);
 roomsRouter.get(
   '/:id/messages/search',
@@ -25,3 +27,9 @@ roomsRouter.get(
   messagesController.search,
 );
 roomsRouter.post('/:id/messages', validateBody(sendMessageSchema), messagesController.send);
+roomsRouter.patch(
+  '/:id/messages/:messageId',
+  validateBody(editMessageSchema),
+  messagesController.edit,
+);
+roomsRouter.delete('/:id/messages/:messageId', messagesController.remove);

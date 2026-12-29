@@ -1,9 +1,18 @@
 import { apiFetch } from './client';
 
+export interface MessageSender {
+  _id: string;
+  firstName?: string;
+  lastName?: string;
+  username: string;
+  avatarUrl?: string;
+}
+
 export interface Message {
   _id: string;
   roomId: string;
   senderId: string;
+  sender?: MessageSender;
   content: string;
   mentions: string[];
   readBy: string[];
@@ -38,4 +47,21 @@ export function sendMessage(roomId: string, content: string): Promise<{ message:
 
 export function searchMessages(roomId: string, q: string): Promise<{ messages: Message[] }> {
   return apiFetch(`/api/rooms/${roomId}/messages/search?q=${encodeURIComponent(q)}`);
+}
+
+export function editMessage(
+  roomId: string,
+  messageId: string,
+  content: string,
+): Promise<{ message: Message }> {
+  return apiFetch(`/api/rooms/${roomId}/messages/${messageId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ content }),
+  });
+}
+
+export function deleteMessage(roomId: string, messageId: string): Promise<{ message: Message }> {
+  return apiFetch(`/api/rooms/${roomId}/messages/${messageId}`, {
+    method: 'DELETE',
+  });
 }

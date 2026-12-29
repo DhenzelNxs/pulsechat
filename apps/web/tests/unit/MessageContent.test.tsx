@@ -24,4 +24,15 @@ describe('MessageContent', () => {
     expect(code).toBeTruthy();
     expect(code?.className).toContain('language-js');
   });
+
+  it('renders text art verbatim instead of running it through markdown', () => {
+    const art = ['***___***___', '___***___***', '***___***___'].join('\n');
+
+    render(<MessageContent content={art} />);
+
+    const pre = screen.getByRole('img');
+    expect(pre.tagName).toBe('PRE');
+    expect(pre.textContent).toBe(art);
+    expect(document.querySelector('strong')).toBeNull();
+  });
 });

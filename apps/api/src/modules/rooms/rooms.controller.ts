@@ -23,3 +23,8 @@ export async function markRead(req: AuthenticatedRequest, res: Response) {
   await roomsService.markRoomRead(req.userId as string, req.params.id as string);
   res.status(204).send();
 }
+
+export async function leave(req: AuthenticatedRequest, res: Response) {
+  await roomsService.leaveRoom(req.userId as string, req.params.id as string);
+  res.status(204).send();
+}
