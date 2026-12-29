@@ -2,7 +2,12 @@ import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../../middleware/requireAuth';
 import type { ValidatedQueryRequest } from '../../middleware/validate';
 import * as messagesService from './messages.service';
-import type { ListMessagesQuery, SearchMessagesQuery, SendMessageInput } from './messages.validation';
+import type {
+  EditMessageInput,
+  ListMessagesQuery,
+  SearchMessagesQuery,
+  SendMessageInput,
+} from './messages.validation';
 
 export async function list(
   req: AuthenticatedRequest & ValidatedQueryRequest<ListMessagesQuery>,
@@ -35,4 +40,23 @@ export async function search(
     (req.validatedQuery as SearchMessagesQuery).q,
   );
   res.status(200).json({ messages });
+}
+
+export async function edit(req: AuthenticatedRequest & { body: EditMessageInput }, res: Response) {
+  const message = await messagesService.editMessage(
+    req.userId as string,
+    req.params.id as string,
+    req.params.messageId as string,
+    req.body.content,
+  );
+  res.status(200).json({ message });
+}
+
+export async function remove(req: AuthenticatedRequest, res: Response) {
+  const message = await messagesService.deleteMessage(
+    req.userId as string,
+    req.params.id as string,
+    req.params.messageId as string,
+  );
+  res.status(200).json({ message });
 }

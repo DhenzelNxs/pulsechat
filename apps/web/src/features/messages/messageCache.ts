@@ -21,3 +21,21 @@ export function prependMessage(queryClient: QueryClient, roomId: string, message
     };
   });
 }
+
+export function replaceMessage(queryClient: QueryClient, roomId: string, message: Message): void {
+  queryClient.setQueryData<InfiniteData<MessagePage>>(['rooms', roomId, 'messages'], (current) => {
+    if (!current) {
+      return current;
+    }
+
+    return {
+      ...current,
+      pages: current.pages.map((page) => ({
+        ...page,
+        messages: page.messages.map((existing) =>
+          existing._id === message._id ? message : existing,
+        ),
+      })),
+    };
+  });
+}

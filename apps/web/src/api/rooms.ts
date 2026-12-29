@@ -49,3 +49,7 @@ export function searchUsers(q: string): Promise<{ users: User[] }> {
 export function markRoomRead(roomId: string): Promise<void> {
   return apiFetch(`/api/rooms/${roomId}/read`, { method: 'POST' });
 }
+
+export function leaveRoom(roomId: string): Promise<void> {
+  return apiFetch(`/api/rooms/${roomId}/leave`, { method: 'POST' });
+}

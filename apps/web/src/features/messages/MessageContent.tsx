@@ -2,6 +2,8 @@ import Box from '@mui/material/Box';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeHighlight from 'rehype-highlight';
+import { ArtContent } from './ArtContent';
+import { isArtContent } from './isArtContent';
 
 const MENTION_SCHEME = 'mention:';
 
@@ -52,7 +54,13 @@ const components: Components = {
       );
     }
     return (
-      <Box component="a" href={href} target="_blank" rel="noreferrer" sx={{ textDecoration: 'underline' }}>
+      <Box
+        component="a"
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        sx={{ textDecoration: 'underline' }}
+      >
         {children}
       </Box>
     );
@@ -81,7 +89,15 @@ const components: Components = {
     return (
       <Box
         component="pre"
-        sx={{ my: 0.5, overflowX: 'auto', borderRadius: 1, p: 1, fontSize: '0.75rem', bgcolor: '#0f172a', color: '#f1f5f9' }}
+        sx={{
+          my: 0.5,
+          overflowX: 'auto',
+          borderRadius: 1,
+          p: 1,
+          fontSize: '0.75rem',
+          bgcolor: '#0f172a',
+          color: '#f1f5f9',
+        }}
       >
         {children}
       </Box>
@@ -94,6 +110,10 @@ interface MessageContentProps {
 }
 
 export function MessageContent({ content }: MessageContentProps) {
+  if (isArtContent(content)) {
+    return <ArtContent content={content} />;
+  }
+
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}

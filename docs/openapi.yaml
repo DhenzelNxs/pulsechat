@@ -237,6 +237,22 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
 
+  /api/rooms/{id}/leave:
+    post:
+      tags: [Rooms]
+      summary: Leave a group chat
+      description: >
+        Removes the caller from the group's members and notifies every former member with a
+        `room:updated` event. Only group rooms can be left. When the last member leaves, the room
+        and all of its messages are deleted.
+      parameters: [{ $ref: '#/components/parameters/RoomId' }]
+      responses:
+        '204': { description: Left the group }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
   /api/rooms/{id}/messages:
     get:
       tags: [Messages]
@@ -296,6 +312,63 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+
+  /api/rooms/{id}/messages/{messageId}:
+    patch:
+      tags: [Messages]
+      summary: Edit a message
+      description: >
+        Only the sender can edit, and only a message that has not been deleted. Mentions are
+        re-resolved from the new content and a `message:updated` event is triggered on the room's
+        Pusher channel (best-effort).
+      parameters:
+        - { $ref: '#/components/parameters/RoomId' }
+        - { $ref: '#/components/parameters/MessageId' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content: { type: string, minLength: 1, maxLength: 10000 }
+      responses:
+        '200':
+          description: Message edited
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    delete:
+      tags: [Messages]
+      summary: Delete a message
+      description: >
+        Soft delete: only the sender can delete, the content and mentions are cleared, `deletedAt`
+        is stamped and the tombstone keeps its place in the history. Triggers a `message:deleted`
+        event on the room's Pusher channel (best-effort).
+      parameters:
+        - { $ref: '#/components/parameters/RoomId' }
+        - { $ref: '#/components/parameters/MessageId' }
+      responses:
+        '200':
+          description: Message deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
 
   /api/rooms/{id}/messages/search:
     get:
@@ -363,6 +436,12 @@ components:
       required: true
       schema: { type: string }
 
+    MessageId:
+      name: messageId
+      in: path
+      required: true
+      schema: { type: string }
+
   securitySchemes:
     bearerAuth:
       type: http
@@ -403,13 +482,25 @@ components:
         lastMessageAt: { type: string, format: date-time }
         createdAt: { type: string, format: date-time }
 
+    MessageSender:
+      type: object
+      description: The author, populated from senderId. Present even after the author leaves the room.
+      properties:
+        _id: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        username: { type: string }
+        avatarUrl: { type: string }
+
     Message:
       type: object
       properties:
         _id: { type: string }
         roomId: { type: string }
         senderId: { type: string }
-        content: { type: string }
+        sender:
+          $ref: '#/components/schemas/MessageSender'
+        content: { type: string, description: Empty when the message has been deleted. }
         mentions:
           type: array
           items: { type: string }

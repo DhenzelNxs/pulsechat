@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { Room, type RoomDocument } from '../../models/Room';
 import { User } from '../../models/User';
 import { Message } from '../../models/Message';
+import { pusher } from '../../config/pusher';
+import { logger } from '../../config/logger';
 import { AppError } from '../../errors/AppError';
 import type { CreateRoomInput } from './rooms.validation';
 
@@ -82,4 +84,33 @@ export async function markRoomRead(userId: string, roomId: string): Promise<void
     { roomId, senderId: { $ne: userId } },
     { $addToSet: { readBy: userId } },
   );
+}
+
+export async function leaveRoom(userId: string, roomId: string): Promise<void> {
+  const room = await getRoomForUser(userId, roomId);
+
+  if (room.type !== 'group') {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Only group chats can be left');
+  }
+
+  const formerMemberIds = room.memberIds.map((memberId) => memberId.toString());
+  const remainingMemberIds = formerMemberIds.filter((memberId) => memberId !== userId);
+
+  if (remainingMemberIds.length === 0) {
+    await Message.deleteMany({ roomId: room._id });
+    await room.deleteOne();
+  } else {
+    room.memberIds = remainingMemberIds as unknown as typeof room.memberIds;
+    await room.save();
+  }
+
+  try {
+    await pusher.trigger(
+      formerMemberIds.map((memberId) => `private-user-${memberId}`),
+      'room:updated',
+      { roomId },
+    );
+  } catch (error) {
+    logger.error({ err: error, roomId }, 'Failed to publish room:updated to Pusher');
+  }
 }

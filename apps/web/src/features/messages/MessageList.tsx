@@ -5,16 +5,17 @@ import Typography from '@mui/material/Typography';
 import { useSession } from '../auth/useSession';
 import { useMessages } from './useMessages';
 import { useMarkRoomRead } from './useMarkRoomRead';
-import { MessageContent } from './MessageContent';
+import { MessageBubble } from './MessageBubble';
 
 interface MessageListProps {
   roomId: string;
   otherMemberId?: string;
+  isGroup?: boolean;
 }
 
 const LOAD_MORE_THRESHOLD_PX = 100;
 
-export function MessageList({ roomId, otherMemberId }: MessageListProps) {
+export function MessageList({ roomId, otherMemberId, isGroup = false }: MessageListProps) {
   const { t } = useTranslation();
   const { data: user } = useSession();
   const messages = useMessages(roomId);
@@ -96,31 +97,16 @@ export function MessageList({ roomId, otherMemberId }: MessageListProps) {
           {t('chat.loadingOlderMessages')}
         </Typography>
       )}
-      {ordered.map((message) => {
-        const isOwn = message.senderId === user?._id;
-        return (
-          <Box
-            key={message._id}
-            id={`message-${message._id}`}
-            sx={{ display: 'flex', justifyContent: isOwn ? 'flex-end' : 'flex-start' }}
-          >
-            <Box
-              sx={{
-                maxWidth: { xs: 280, sm: 360 },
-                borderRadius: 2,
-                px: 1.5,
-                py: 1,
-                fontSize: '0.875rem',
-                wordBreak: 'break-word',
-                bgcolor: isOwn ? 'primary.main' : 'action.hover',
-                color: isOwn ? 'primary.contrastText' : 'text.primary',
-              }}
-            >
-              <MessageContent content={message.content} />
-            </Box>
-          </Box>
-        );
-      })}
+      {ordered.map((message, index) => (
+        <MessageBubble
+          key={message._id}
+          roomId={roomId}
+          message={message}
+          isOwn={message.senderId === user?._id}
+          isGroup={isGroup}
+          startsSenderRun={ordered[index - 1]?.senderId !== message.senderId}
+        />
+      ))}
       {showSeenIndicator && (
         <Typography variant="caption" color="text.secondary" sx={{ pr: 0.5, textAlign: 'right' }}>
           {lastMessageSeen ? t('chat.seen') : t('chat.sent')}
